@@ -22,6 +22,7 @@ from .const import (
     CHANNEL_VOLUME_STEP_DB,
     CV_TELNET_PORT,
     CV_TELNET_TIMEOUT,
+    DEFAULT_ENABLED_CHANNELS,
     MAX_CHANNEL_VOLUME_DB,
     MIN_CHANNEL_VOLUME_DB,
     ZONE_PREFIXES,
@@ -32,6 +33,21 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _is_added(entity: object | None) -> bool:
+    """
+    Return True if the entity can write its state.
+
+    Entities disabled in the entity registry are never added to Home
+    Assistant, so they have no ``hass`` and must not write their state.
+    """
+    return (
+        entity is not None
+        and getattr(entity, "hass", None) is not None
+        and hasattr(entity, "async_write_ha_state")
+    )
+
 
 # Debounce window for coordinated receiver updates.
 # HA polls entities every 10 s; any entity calls within this window
@@ -96,6 +112,9 @@ class ChannelVolumeManager:
         # None indicates value not yet received from receiver
         self.channel_volumes: dict[str, float | None] = dict.fromkeys(CHANNEL_MAP)
 
+        # Unknown channel codes already warned about (each is warned once)
+        self._unknown_channel_codes: set[str] = set()
+
         # Store entity references for updates
         # Populated during async_setup
         self.entities: dict[str, object] = {}
@@ -144,7 +163,7 @@ class ChannelVolumeManager:
         Telnet connection is ever opened for this.
 
         Args:
-            channel: Channel code (FL, FR, C, SL, SR, SW)
+            channel: Channel code (FL, FR, C, SL, SR, SW, TML...)
             value: Volume in dB (-12.0 to +12.0)
 
         """
@@ -223,10 +242,7 @@ class ChannelVolumeManager:
 
             # Validate channel code
             if channel_code not in CHANNEL_MAP:
-                _LOGGER.warning(
-                    "Unknown channel code in CV event: %s",
-                    channel_code,
-                )
+                self._log_unknown_channel(channel_code)
                 return
 
             # Remember it answered a pending re-query (even if skipped below).
@@ -251,16 +267,15 @@ class ChannelVolumeManager:
             self.channel_volumes[channel_code] = db_value
 
             # Update entity if it exists
-            if channel_code in self.entities:
-                entity = self.entities[channel_code]
-                if hasattr(entity, "async_write_ha_state"):
-                    entity.async_write_ha_state()
-                    _LOGGER.debug(
-                        "Updated %s channel %s to %.1f dB",
-                        self.zone,
-                        channel_code,
-                        db_value,
-                    )
+            entity = self.entities.get(channel_code)
+            if _is_added(entity):
+                entity.async_write_ha_state()
+                _LOGGER.debug(
+                    "Updated %s channel %s to %.1f dB",
+                    self.zone,
+                    channel_code,
+                    db_value,
+                )
 
         except (ValueError, IndexError) as err:
             _LOGGER.warning(
@@ -312,7 +327,7 @@ class ChannelVolumeManager:
 
                 # Update all channel entities to reflect new availability
                 for entity in self.entities.values():
-                    if hasattr(entity, "async_schedule_update_ha_state"):
+                    if _is_added(entity):
                         entity.async_schedule_update_ha_state(force_refresh=True)
 
         except Exception:
@@ -322,6 +337,17 @@ class ChannelVolumeManager:
                 event,
                 parameter,
             )
+
+    def _log_unknown_channel(self, channel_code: str) -> None:
+        """Warn once about a channel code outside the protocol, then debug."""
+        if channel_code in self._unknown_channel_codes:
+            _LOGGER.debug("Ignoring CV event for channel %s", channel_code)
+            return
+        self._unknown_channel_codes.add(channel_code)
+        _LOGGER.warning(
+            "Unknown channel code in CV event: %s (next ones logged at debug level)",
+            channel_code,
+        )
 
     def _layout_callback(self, zone: str, event: str, parameter: str) -> None:
         """
@@ -380,7 +406,7 @@ class ChannelVolumeManager:
             self.channel_volumes[channel] = None
             self.pending_counters[channel] = 0
             entity = self.entities.get(channel)
-            if entity is not None and hasattr(entity, "async_write_ha_state"):
+            if _is_added(entity):
                 entity.async_write_ha_state()
 
     async def _get_supported_channels(self) -> list[str]:
@@ -392,7 +418,8 @@ class ChannelVolumeManager:
         for each channel.
 
         Returns:
-            List of all standard channel codes (FL, FR, C, SL, SR, SW)
+            List of all protocol channel codes (only the common ones are
+            enabled by default, see DEFAULT_ENABLED_CHANNELS)
 
         """
         _LOGGER.debug(
@@ -726,7 +753,7 @@ class ChannelVolumeNumber(NumberEntity):
 
         Args:
             manager: ChannelVolumeManager instance for command sending
-            channel: Channel code (FL, FR, C, SL, SR, SW)
+            channel: Channel code (FL, FR, C, SL, SR, SW, TML...)
             zone: Zone name (Main, Zone2, or Zone3)
             device_info: Device information for entity registration
             unique_id_base: Base unique ID for entity generation
@@ -755,8 +782,12 @@ class ChannelVolumeNumber(NumberEntity):
         self._attr_unique_id = f"{unique_id_base}{zone_suffix}_{channel_name}_volume"
         self._attr_device_info = device_info
 
+        # Extra subwoofers, surround back, height and Atmos channels only
+        # matter for some speaker layouts: the user enables the ones they use.
+        self._attr_entity_registry_enabled_default = channel in DEFAULT_ENABLED_CHANNELS
+
         # Set icon based on channel type
-        if channel == "SW":
+        if channel.startswith("SW"):
             self._attr_icon = "mdi:smoke-detector"
         else:
             self._attr_icon = "mdi:speaker"

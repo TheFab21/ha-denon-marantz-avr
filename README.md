@@ -48,7 +48,7 @@ If this project is useful to you, you can support its development:
 | **Real-time updates** | Telnet push connection (`local_push`) for instant state changes, with HTTP fallback |
 | **Discovery** | SSDP auto-discovery of Denon, Denon Professional and Marantz receivers |
 | **Native brand icon** | Ships its own icon bundled in the integration, served by Home Assistant 2026.3+ via the local brands proxy — no separate `home-assistant/brands` submission needed |
-| **Channel volume** | Per-channel trim (Front L/R, Center, Surround L/R, Subwoofer) as `number` entities in dB |
+| **Channel volume** | Per-channel trim as `number` entities in dB. Front L/R, Center, Surround L/R and Subwoofer are enabled by default; the other channels of the protocol (extra subwoofers, surround back, height, wide and Atmos channels such as Top Middle L/R) are created disabled: enable the ones your speakers use. A channel is available while the receiver reports its level |
 | **Audyssey** | Dynamic EQ (`switch`), Dynamic Volume / Reference Level Offset / MultiEQ (`select`) |
 | **Eco mode** | Off / Auto / On (`select`) |
 | **Advanced audio** | Dialog Enhancer, M‑DAX / Audio Restorer, DRC, Bluetooth output, Speaker preset (`select`); Bluetooth transmitter, Graphic EQ (`switch`); audio delay, sleep timer (`number`) — capability-detected, Telnet only |
