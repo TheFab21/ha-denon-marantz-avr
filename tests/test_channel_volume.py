@@ -178,19 +178,28 @@ class TestCvCallback:
         for entity in entities.values():
             entity.async_write_ha_state.assert_not_called()
 
-    @pytest.mark.parametrize("code", ["SB", "SBL", "SBR", "FHL", "FHR", "TFL"])
-    def test_unsupported_channel_ignored_quietly(
+    @pytest.mark.parametrize("code", ["SB", "SBL", "SBR", "FHL", "FHR", "TML"])
+    def test_extra_channel_tracked_without_warning(
         self, manager_with_entities, caplog, code
     ):
         manager, entities = manager_with_entities
 
         with caplog.at_level(logging.DEBUG):
-            manager._cv_callback("Main", "CV", f"{code} 50")
+            manager._cv_callback("Main", "CV", f"{code} 535")
 
-        for entity in entities.values():
-            entity.async_write_ha_state.assert_not_called()
-        assert code not in manager.channel_volumes
+        assert manager.channel_volumes[code] == 3.5
+        entities[code].async_write_ha_state.assert_called_once()
         assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+    def test_disabled_entity_not_written(self, manager_with_entities):
+        manager, entities = manager_with_entities
+        # An entity disabled in the registry is never added: it has no hass.
+        entities["TML"].hass = None
+
+        manager._cv_callback("Main", "CV", "TML 50")
+
+        assert manager.channel_volumes["TML"] == 0.0
+        entities["TML"].async_write_ha_state.assert_not_called()
 
     def test_unknown_channel_warned_once(self, manager_with_entities, caplog):
         manager, _ = manager_with_entities
@@ -376,6 +385,40 @@ class TestChannelVolumeNumberProperties:
         )
         # Documents current (possibly surprising) icon choice for subwoofer
         assert sw_entity._attr_icon == "mdi:smoke-detector"
+
+    @pytest.mark.parametrize(
+        ("channel", "enabled"),
+        [
+            ("FL", True),
+            ("C", True),
+            ("SW", True),
+            ("SW2", False),
+            ("SB", False),
+            ("TML", False),
+        ],
+    )
+    def test_enabled_by_default(self, manager, channel, enabled):
+        entity = ChannelVolumeNumber(
+            manager=manager,
+            channel=channel,
+            zone="Main",
+            device_info={},
+            unique_id_base="test-serial",
+            device_name="Test Device",
+        )
+        assert entity._attr_entity_registry_enabled_default is enabled
+
+    def test_name_extra_channel(self, manager):
+        entity = ChannelVolumeNumber(
+            manager=manager,
+            channel="TMR",
+            zone="Main",
+            device_info={},
+            unique_id_base="test-serial",
+            device_name="Test Device",
+        )
+        assert entity._attr_name == "Test Device Top Middle Right Volume"
+        assert entity._attr_unique_id == "test-serial_top_middle_right_volume"
 
     def test_name_main_zone(self, channel_entity):
         assert channel_entity._attr_name == "Test Device Front Left Volume"

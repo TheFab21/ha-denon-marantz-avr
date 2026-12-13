@@ -41,44 +41,40 @@ CHANNEL_MAP = {
     "SL": "Surround Left",
     "SR": "Surround Right",
     "SW": "Subwoofer",
+    "SW2": "Subwoofer 2",
+    "SW3": "Subwoofer 3",
+    "SW4": "Subwoofer 4",
+    "SB": "Surround Back",
+    "SBL": "Surround Back Left",
+    "SBR": "Surround Back Right",
+    "FHL": "Front Height Left",
+    "FHR": "Front Height Right",
+    "FWL": "Front Wide Left",
+    "FWR": "Front Wide Right",
+    "TFL": "Top Front Left",
+    "TFR": "Top Front Right",
+    "TML": "Top Middle Left",
+    "TMR": "Top Middle Right",
+    "TRL": "Top Rear Left",
+    "TRR": "Top Rear Right",
+    "RHL": "Rear Height Left",
+    "RHR": "Rear Height Right",
+    "FDL": "Front Dolby Left",
+    "FDR": "Front Dolby Right",
+    "SDL": "Surround Dolby Left",
+    "SDR": "Surround Dolby Right",
+    "BDL": "Back Dolby Left",
+    "BDR": "Back Dolby Right",
+    "SHL": "Surround Height Left",
+    "SHR": "Surround Height Right",
+    "TS": "Top Surround",
+    "CH": "Center Height",
 }
 
-# Other channel codes of the Denon/Marantz protocol. The receiver can report
-# their levels in CV events (older models such as the NR1603 list every channel
-# they have, whatever the speaker setup), but no entity is created for them, so
-# they are ignored quietly instead of being logged as unknown.
-UNSUPPORTED_CHANNEL_CODES = frozenset(
-    {
-        "SB",
-        "SBL",
-        "SBR",
-        "SW2",
-        "SW3",
-        "SW4",
-        "FHL",
-        "FHR",
-        "FWL",
-        "FWR",
-        "TFL",
-        "TFR",
-        "TML",
-        "TMR",
-        "TRL",
-        "TRR",
-        "RHL",
-        "RHR",
-        "FDL",
-        "FDR",
-        "SDL",
-        "SDR",
-        "BDL",
-        "BDR",
-        "SHL",
-        "SHR",
-        "TS",
-        "CH",
-    }
-)
+# Channels whose entities are enabled by default. The others (extra
+# subwoofers, surround back, height, wide and Atmos channels) are created
+# disabled: enable the ones your speaker layout uses.
+DEFAULT_ENABLED_CHANNELS = frozenset({"FL", "FR", "C", "SL", "SR", "SW"})
 
 # Protocol value to dB conversion
 # Protocol: 38-62 (integer), Display: -12.0 to +12.0 dB (float)
