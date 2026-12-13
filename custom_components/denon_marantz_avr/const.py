@@ -43,6 +43,43 @@ CHANNEL_MAP = {
     "SW": "Subwoofer",
 }
 
+# Other channel codes of the Denon/Marantz protocol. The receiver can report
+# their levels in CV events (older models such as the NR1603 list every channel
+# they have, whatever the speaker setup), but no entity is created for them, so
+# they are ignored quietly instead of being logged as unknown.
+UNSUPPORTED_CHANNEL_CODES = frozenset(
+    {
+        "SB",
+        "SBL",
+        "SBR",
+        "SW2",
+        "SW3",
+        "SW4",
+        "FHL",
+        "FHR",
+        "FWL",
+        "FWR",
+        "TFL",
+        "TFR",
+        "TML",
+        "TMR",
+        "TRL",
+        "TRR",
+        "RHL",
+        "RHR",
+        "FDL",
+        "FDR",
+        "SDL",
+        "SDR",
+        "BDL",
+        "BDR",
+        "SHL",
+        "SHR",
+        "TS",
+        "CH",
+    }
+)
+
 # Protocol value to dB conversion
 # Protocol: 38-62 (integer), Display: -12.0 to +12.0 dB (float)
 MIN_CHANNEL_VOLUME_DB = -12.0

@@ -24,6 +24,7 @@ from .const import (
     CV_TELNET_TIMEOUT,
     MAX_CHANNEL_VOLUME_DB,
     MIN_CHANNEL_VOLUME_DB,
+    UNSUPPORTED_CHANNEL_CODES,
     ZONE_PREFIXES,
 )
 
@@ -95,6 +96,9 @@ class ChannelVolumeManager:
         # Initialize channel volumes for state tracking
         # None indicates value not yet received from receiver
         self.channel_volumes: dict[str, float | None] = dict.fromkeys(CHANNEL_MAP)
+
+        # Unknown channel codes already warned about (each is warned once)
+        self._unknown_channel_codes: set[str] = set()
 
         # Store entity references for updates
         # Populated during async_setup
@@ -223,10 +227,7 @@ class ChannelVolumeManager:
 
             # Validate channel code
             if channel_code not in CHANNEL_MAP:
-                _LOGGER.warning(
-                    "Unknown channel code in CV event: %s",
-                    channel_code,
-                )
+                self._log_ignored_channel(channel_code)
                 return
 
             # Remember it answered a pending re-query (even if skipped below).
@@ -322,6 +323,26 @@ class ChannelVolumeManager:
                 event,
                 parameter,
             )
+
+    def _log_ignored_channel(self, channel_code: str) -> None:
+        """
+        Log a CV event for a channel without an entity.
+
+        Known protocol channels are only logged at debug level: the receiver
+        reports them on every CV? query. A code outside the protocol is warned
+        about once, then logged at debug level.
+        """
+        if (
+            channel_code in UNSUPPORTED_CHANNEL_CODES
+            or channel_code in self._unknown_channel_codes
+        ):
+            _LOGGER.debug("Ignoring CV event for channel %s", channel_code)
+            return
+        self._unknown_channel_codes.add(channel_code)
+        _LOGGER.warning(
+            "Unknown channel code in CV event: %s (next ones logged at debug level)",
+            channel_code,
+        )
 
     def _layout_callback(self, zone: str, event: str, parameter: str) -> None:
         """

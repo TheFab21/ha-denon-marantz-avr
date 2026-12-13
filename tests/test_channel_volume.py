@@ -1,5 +1,6 @@
 """Tests for channel_volume module."""
 
+import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -176,6 +177,35 @@ class TestCvCallback:
 
         for entity in entities.values():
             entity.async_write_ha_state.assert_not_called()
+
+    @pytest.mark.parametrize("code", ["SB", "SBL", "SBR", "FHL", "FHR", "TFL"])
+    def test_unsupported_channel_ignored_quietly(
+        self, manager_with_entities, caplog, code
+    ):
+        manager, entities = manager_with_entities
+
+        with caplog.at_level(logging.DEBUG):
+            manager._cv_callback("Main", "CV", f"{code} 50")
+
+        for entity in entities.values():
+            entity.async_write_ha_state.assert_not_called()
+        assert code not in manager.channel_volumes
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+    def test_unknown_channel_warned_once(self, manager_with_entities, caplog):
+        manager, _ = manager_with_entities
+
+        with caplog.at_level(logging.DEBUG):
+            manager._cv_callback("Main", "CV", "XX 50")
+            manager._cv_callback("Main", "CV", "XX 50")
+            manager._cv_callback("Main", "CV", "YY 50")
+
+        warnings = [
+            r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING
+        ]
+        assert len(warnings) == 2
+        assert "XX" in warnings[0]
+        assert "YY" in warnings[1]
 
     def test_half_db_value_parsed(self, manager_with_entities):
         manager, entities = manager_with_entities
